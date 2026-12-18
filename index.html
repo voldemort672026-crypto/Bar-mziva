@@ -750,41 +750,9 @@
             } catch (err) {
                 showToast('שגיאה בשמירה (תמונה גדולה מדי)', 'error');
             }
-        }
-
-        // צלילים מובנים (Web Audio API)
-        function playTone(freq, duration = 0.12, type = 'sine') {
-            if (!soundEnabled) return;
-            try {
-                if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
-                const osc = audioCtx.createOscillator();
-                const gain = audioCtx.createGain();
-                osc.type = type;
-                osc.frequency.value = freq;
-                gain.gain.setValueAtTime(0.11, audioCtx.currentTime);
-                gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + duration);
-                osc.connect(gain);
-                gain.connect(audioCtx.destination);
-                osc.start();
-                osc.stop(audioCtx.currentTime + duration);
-            } catch (err) {}
-        }
-
-        // צליל נעילה ניטרלי זהה לחלוטין לתשובה נכונה ושגויה (לא חושף לפני הזמן!)
-        function playNeutralLockSound() {
-            playTone(540, 0.08, 'triangle');
-            setTimeout(() => playTone(680, 0.1, 'triangle'), 65);
-        }
-
-        // צליל תיפוף מתח (Drumroll) לפודיום
-        function playDrumroll(durationMs = 1500) {
-            if (!soundEnabled) return;
-            const steps = Math.floor(durationMs / 85);
-            for (let i = 0; i < steps; i++) {
-                setTimeout(() => {
-                    const freq = 110 + (i / steps) * 90;
-                    playTone(freq, 0.06, 'triangle');
-                }, i * 85);
+            // שמירה אוטומטית גם ל-Firebase כדי שיישמר תמיד בין מכשירים ועדכונים
+            if (gameRef) {
+                gameRef.child('questions').set(questions).catch(() => {});
             }
         }
 
@@ -795,6 +763,46 @@
             notes.forEach((f, idx) => {
                 setTimeout(() => playTone(f, idx === 3 ? 0.45 : 0.18, 'triangle'), idx * 140);
             });
+        }
+
+        function ensureAudioCtx() {
+            if (!audioCtx && (window.AudioContext || window.webkitAudioContext)) {
+                audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+            }
+            if (audioCtx && audioCtx.state === 'suspended') {
+                audioCtx.resume().catch(() => {});
+            }
+            return audioCtx;
+        }
+
+        function playTone(freq = 440, duration = 0.12, type = 'sine') {
+            if (!soundEnabled) return;
+            const ctx = ensureAudioCtx();
+            if (!ctx) return;
+            try {
+                const osc = ctx.createOscillator();
+                const gain = ctx.createGain();
+                osc.type = type;
+                osc.frequency.setValueAtTime(freq, ctx.currentTime);
+                gain.gain.setValueAtTime(0.12, ctx.currentTime);
+                gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + duration);
+                osc.connect(gain);
+                gain.connect(ctx.destination);
+                osc.start();
+                osc.stop(ctx.currentTime + duration);
+            } catch (e) {}
+        }
+
+        function playNeutralLockSound() {
+            playTone(520, 0.09, 'triangle');
+        }
+
+        function playDrumroll(durationMs = 1000) {
+            if (!soundEnabled) return;
+            const steps = Math.max(4, Math.floor(durationMs / 75));
+            for (let i = 0; i < steps; i++) {
+                setTimeout(() => playTone(110 + (i % 3) * 18, 0.05, 'triangle'), i * 75);
+            }
         }
 
         function clearPodiumTimers() {
@@ -1081,6 +1089,43 @@
             lockInPlayerAnswerUI();
         }
 
+        function submitPlayerTypeAnswer() {
+            const ctx = window._currentPlayerActiveQ;
+            if (!ctx || myLastAnsweredQ === ctx.qIdx) return;
+            const input = document.getElementById('p-type-answer-input');
+            const userVal = (input ? input.value : '').trim();
+            if (!userVal) {
+                showToast('נא להקליד תשובה', 'error');
+                return;
+            }
+            myLastAnsweredQ = ctx.qIdx;
+
+            const accepted = (ctx.activeQ.options || []).map(o => String(o).trim().toLowerCase());
+            const isRight = accepted.includes(userVal.toLowerCase());
+
+            const elapsedSec = Math.max(0, (Date.now() - ctx.qStartTime) / 1000);
+            const maxTime = ctx.activeQ.time || 20;
+            const speedBonus = Math.max(0, Math.round((1 - (elapsedSec / maxTime)) * 500));
+            const earned = isRight ? (500 + speedBonus) : 0;
+
+            myScore += earned;
+            myStreak = isRight ? (myStreak + 1) : 0;
+            playNeutralLockSound();
+
+            if (playersRef && myPlayerId) {
+                playersRef.child(myPlayerId).update({
+                    score: myScore,
+                    streak: myStreak,
+                    lastAnswer: -1,
+                    lastTextAnswer: userVal,
+                    lastWasCorrect: isRight,
+                    lastPoints: earned,
+                    lastQIndex: ctx.qIdx
+                }).catch(() => {});
+            }
+            lockInPlayerAnswerUI();
+        }
+
         // ============================================================
         // 3. כניסת מנהל (קוד 2222)
         // ============================================================
@@ -1106,6 +1151,18 @@
                 showAdminSubView('editor');
                 renderEditor();
                 attachAdminPlayersListener();
+                // טעינת שאלות שמורות מ-Firebase אם קיימות
+                if (gameRef) {
+                    gameRef.child('questions').once('value').then((snap) => {
+                        const remoteQs = snap.val();
+                        if (Array.isArray(remoteQs) && remoteQs.length > 0) {
+                            questions = remoteQs.map(normalizeQuestion);
+                            localStorage.setItem(STORAGE_KEY, JSON.stringify(questions));
+                            if (activeQuestionIdx >= questions.length) activeQuestionIdx = 0;
+                            renderEditor();
+                        }
+                    }).catch(() => {});
+                }
                 playTone(740, 0.14, 'triangle');
                 showToast('ברוך הבא, מנהל! 👑', 'success');
             } else {
@@ -1153,6 +1210,499 @@
             } else {
                 if (header) header.classList.add('hidden');
                 if (floatingExit) floatingExit.classList.remove('hidden');
+            }
+        }
+
+        // ============================================================
+        // 4. עורך שאלות (הוספה, עריכה, מחיקה, העלאת תמונה וייבוא PDF)
+        // ============================================================
+        function renderEditor() {
+            if (!questions.length) {
+                questions = [normalizeQuestion({ id: 'q_' + Date.now(), text: 'שאלה חדשה', options: ['אפשרות 1', 'אפשרות 2', 'אפשרות 3', 'אפשרות 4'], correct: [0] })];
+            }
+            if (activeQuestionIdx >= questions.length) activeQuestionIdx = questions.length - 1;
+            if (activeQuestionIdx < 0) activeQuestionIdx = 0;
+
+            const badge = document.getElementById('total-questions-badge');
+            if (badge) badge.textContent = questions.length;
+
+            // רשימת שאלות בצד
+            const sidebar = document.getElementById('questions-sidebar-list');
+            if (sidebar) {
+                sidebar.innerHTML = '';
+                questions.forEach((q, idx) => {
+                    const isActive = idx === activeQuestionIdx;
+                    const item = document.createElement('button');
+                    item.type = 'button';
+                    item.className = `w-full text-right p-2.5 rounded-xl border transition cursor-pointer flex items-center gap-2 ${
+                        isActive
+                            ? 'bg-white text-[#46178F] border-white shadow-lg font-black'
+                            : 'bg-white/10 hover:bg-white/20 text-white border-white/15 font-bold'
+                    }`;
+                    const qText = (q.text || 'שאלה ללא טקסט').slice(0, 32);
+                    item.innerHTML = `
+                        <span class="w-6 h-6 shrink-0 rounded-lg flex items-center justify-center text-xs ${isActive ? 'bg-[#46178F] text-white' : 'bg-white/20'}">${idx + 1}</span>
+                        <span class="truncate text-xs flex-1">${qText}</span>
+                    `;
+                    item.onclick = () => {
+                        activeQuestionIdx = idx;
+                        renderEditor();
+                    };
+                    sidebar.appendChild(item);
+                });
+            }
+
+            // פרטי השאלה הפעילה
+            const q = normalizeQuestion(questions[activeQuestionIdx]);
+            questions[activeQuestionIdx] = q;
+
+            document.getElementById('editor-question-title').textContent = `עריכת שאלה ${activeQuestionIdx + 1}`;
+            document.getElementById('q-type-select').value = q.type || 'quiz';
+            document.getElementById('q-time-select').value = String(q.time || 20);
+            document.getElementById('q-text-input').value = q.text || '';
+
+            const imgPreview = document.getElementById('q-image-preview');
+            const removeImgBtn = document.getElementById('remove-image-btn');
+            if (q.image) {
+                imgPreview.src = q.image;
+                imgPreview.classList.remove('hidden');
+                removeImgBtn.classList.remove('hidden');
+            } else {
+                imgPreview.src = '';
+                imgPreview.classList.add('hidden');
+                removeImgBtn.classList.add('hidden');
+            }
+
+            const hint = document.getElementById('editor-options-hint');
+            const addOptBtn = document.getElementById('add-option-btn');
+            if (q.type === 'type_answer') {
+                hint.textContent = 'הקלידו את התשובה (או התשובות) המתקבלות:';
+                addOptBtn.classList.remove('hidden');
+                addOptBtn.disabled = q.options.length >= 6;
+            } else if (q.type === 'true_false') {
+                hint.textContent = 'סמנו ב-✓ האם המשפט נכון או לא נכון:';
+                addOptBtn.classList.add('hidden');
+            } else if (q.type === 'multi_select') {
+                hint.textContent = 'מלאו את התשובות וסמנו ב-✓ את כל התשובות הנכונות:';
+                addOptBtn.classList.remove('hidden');
+                addOptBtn.disabled = q.options.length >= 6;
+            } else {
+                hint.textContent = 'מלאו את התשובות וסמנו ב-✓ את התשובה הנכונה:';
+                addOptBtn.classList.remove('hidden');
+                addOptBtn.disabled = q.options.length >= 6;
+            }
+
+            const optsGrid = document.getElementById('editor-options-grid');
+            optsGrid.innerHTML = '';
+            q.options.forEach((optText, i) => {
+                const st = OPTION_STYLES[i % OPTION_STYLES.length];
+                const isCorrect = Array.isArray(q.correct) && q.correct.includes(i);
+                const card = document.createElement('div');
+                card.className = `${st.cls} rounded-2xl p-3 flex items-center gap-2 text-white shadow-md`;
+
+                const canDelete = q.type !== 'true_false' && q.options.length > 2;
+                card.innerHTML = `
+                    <span class="text-xl font-black w-6 text-center shrink-0">${st.icon}</span>
+                    <input type="text" dir="rtl" value="${String(optText).replace(/"/g, '&quot;')}"
+                        placeholder="תשובה ${i + 1}..."
+                        oninput="updateOptionText(${i}, this.value)"
+                        class="flex-1 min-w-0 bg-white/95 text-slate-900 font-bold text-sm rounded-xl px-3 py-2 outline-none">
+                    ${q.type !== 'type_answer' ? `
+                        <button type="button" onclick="toggleOptionCorrect(${i})" title="סמן כתשובה נכונה"
+                            class="w-9 h-9 shrink-0 rounded-xl font-black text-lg flex items-center justify-center border-2 transition cursor-pointer ${
+                                isCorrect ? 'bg-emerald-500 border-white text-white shadow' : 'bg-black/25 border-white/50 text-white/70 hover:bg-black/40'
+                            }">✓</button>
+                    ` : ''}
+                    ${canDelete ? `
+                        <button type="button" onclick="removeOptionFromActiveQuestion(${i})" title="מחק אפשרות"
+                            class="w-8 h-8 shrink-0 rounded-xl bg-black/25 hover:bg-rose-700 text-white text-xs font-bold flex items-center justify-center cursor-pointer">🗑️</button>
+                    ` : ''}
+                `;
+                optsGrid.appendChild(card);
+            });
+        }
+
+        function addQuestion() {
+            const newQ = normalizeQuestion({
+                id: 'q_' + Date.now(),
+                type: 'quiz',
+                text: `שאלה ${questions.length + 1}`,
+                time: 20,
+                image: '',
+                options: ['אפשרות 1', 'אפשרות 2', 'אפשרות 3', 'אפשרות 4'],
+                correct: [0]
+            });
+            questions.push(newQ);
+            activeQuestionIdx = questions.length - 1;
+            saveQuestions();
+            renderEditor();
+            showToast('נוספה שאלה חדשה!', 'success');
+        }
+
+        function duplicateActiveQuestion() {
+            const src = questions[activeQuestionIdx];
+            if (!src) return;
+            const copy = JSON.parse(JSON.stringify(src));
+            copy.id = 'q_' + Date.now();
+            questions.splice(activeQuestionIdx + 1, 0, copy);
+            activeQuestionIdx++;
+            saveQuestions();
+            renderEditor();
+            showToast('השאלה שוכפלה', 'success');
+        }
+
+        function moveQuestion(dir) {
+            const target = activeQuestionIdx + dir;
+            if (target < 0 || target >= questions.length) return;
+            const tmp = questions[activeQuestionIdx];
+            questions[activeQuestionIdx] = questions[target];
+            questions[target] = tmp;
+            activeQuestionIdx = target;
+            saveQuestions();
+            renderEditor();
+        }
+
+        function deleteActiveQuestion() {
+            if (questions.length <= 1) {
+                showToast('חייבת להישאר לפחות שאלה אחת', 'error');
+                return;
+            }
+            questions.splice(activeQuestionIdx, 1);
+            if (activeQuestionIdx >= questions.length) activeQuestionIdx = questions.length - 1;
+            saveQuestions();
+            renderEditor();
+            showToast('השאלה נמחקה');
+        }
+
+        function updateActiveQuestionField(field, value) {
+            if (!questions[activeQuestionIdx]) return;
+            questions[activeQuestionIdx][field] = value;
+            saveQuestions();
+            if (field === 'text') {
+                const sidebar = document.getElementById('questions-sidebar-list');
+                const btn = sidebar?.children[activeQuestionIdx];
+                if (btn) {
+                    const span = btn.querySelector('.truncate');
+                    if (span) span.textContent = (value || 'שאלה ללא טקסט').slice(0, 32);
+                }
+            }
+        }
+
+        function changeActiveQuestionType(newType) {
+            const q = questions[activeQuestionIdx];
+            if (!q) return;
+            q.type = newType;
+            if (newType === 'true_false') {
+                q.options = ['נכון', 'לא נכון'];
+                q.correct = [0];
+            } else if (q.options.length < 2) {
+                q.options = ['אפשרות 1', 'אפשרות 2'];
+                q.correct = [0];
+            }
+            if (newType === 'quiz' && q.correct.length > 1) {
+                q.correct = [q.correct[0]];
+            }
+            saveQuestions();
+            renderEditor();
+        }
+
+        function updateOptionText(optIdx, value) {
+            const q = questions[activeQuestionIdx];
+            if (!q) return;
+            q.options[optIdx] = value;
+            saveQuestions();
+        }
+
+        function toggleOptionCorrect(optIdx) {
+            const q = questions[activeQuestionIdx];
+            if (!q) return;
+            if (q.type === 'multi_select') {
+                const pos = q.correct.indexOf(optIdx);
+                if (pos > -1 && q.correct.length > 1) q.correct.splice(pos, 1);
+                else if (pos === -1) q.correct.push(optIdx);
+            } else {
+                q.correct = [optIdx];
+            }
+            saveQuestions();
+            renderEditor();
+        }
+
+        function addOptionToActiveQuestion() {
+            const q = questions[activeQuestionIdx];
+            if (!q || q.options.length >= 6) return;
+            q.options.push(`אפשרות ${q.options.length + 1}`);
+            saveQuestions();
+            renderEditor();
+        }
+
+        function removeOptionFromActiveQuestion(optIdx) {
+            const q = questions[activeQuestionIdx];
+            if (!q || q.options.length <= 2) return;
+            q.options.splice(optIdx, 1);
+            q.correct = q.correct
+                .filter(i => i !== optIdx)
+                .map(i => (i > optIdx ? i - 1 : i));
+            if (q.correct.length === 0) q.correct = [0];
+            saveQuestions();
+            renderEditor();
+        }
+
+        function handleImageUpload(event) {
+            const file = event.target.files?.[0];
+            if (!file) return;
+            const reader = new FileReader();
+            reader.onload = (e) => {
+                questions[activeQuestionIdx].image = e.target.result;
+                saveQuestions();
+                renderEditor();
+                showToast('התמונה הועלתה!', 'success');
+            };
+            reader.readAsDataURL(file);
+        }
+
+        function removeActiveImage() {
+            if (!questions[activeQuestionIdx]) return;
+            questions[activeQuestionIdx].image = '';
+            saveQuestions();
+            renderEditor();
+        }
+
+        async function handlePdfImport(event) {
+            const file = event.target.files?.[0];
+            if (!file || !window.pdfjsLib) return;
+            try {
+                const arrayBuffer = await file.arrayBuffer();
+                const pdf = await pdfjsLib.getDocument({ data: arrayBuffer }).promise;
+                let fullText = '';
+                for (let i = 1; i <= pdf.numPages; i++) {
+                    const page = await pdf.getPage(i);
+                    const content = await page.getTextContent();
+                    fullText += content.items.map(item => item.str).join(' ') + '\n';
+                }
+                const lines = fullText
+                    .split(/[\n\?]+/)
+                    .map(l => l.trim())
+                    .filter(l => l.length > 6);
+                let added = 0;
+                lines.forEach(line => {
+                    questions.push(normalizeQuestion({
+                        id: 'q_pdf_' + Date.now() + '_' + added,
+                        text: line.endsWith('?') ? line : (line + '?'),
+                        time: 20,
+                        options: ['אפשרות 1', 'אפשרות 2', 'אפשרות 3', 'אפשרות 4'],
+                        correct: [0]
+                    }));
+                    added++;
+                });
+                saveQuestions();
+                renderEditor();
+                showToast(`יובאו ${added} שאלות מ-PDF!`, 'success');
+            } catch (err) {
+                showToast('שגיאה בקריאת קובץ PDF', 'error');
+            }
+            event.target.value = '';
+        }
+
+        // ============================================================
+        // 5. לובי, מהלך משחק, ספירה לאחור וחשיפת תוצאות
+        // ============================================================
+        function openLobby() {
+            showAdminSubView('lobby');
+            syncGameStateToFirebase({
+                phase: 'lobby',
+                questions,
+                currentQIndex: 0
+            });
+            const qrContainer = document.getElementById('lobby-qrcode');
+            if (qrContainer && window.QRCode) {
+                qrContainer.innerHTML = '';
+                new QRCode(qrContainer, {
+                    text: window.location.href,
+                    width: 148,
+                    height: 148,
+                    colorDark: '#25076B',
+                    colorLight: '#ffffff'
+                });
+            }
+            renderLobbyPlayers();
+        }
+
+        function renderLobbyPlayers() {
+            const list = document.getElementById('lobby-players-list');
+            const countEl = document.getElementById('lobby-player-count');
+            const entries = Object.values(playersMap || {});
+            if (countEl) countEl.textContent = entries.length;
+            if (!list) return;
+            list.innerHTML = '';
+            if (entries.length === 0) {
+                list.innerHTML = '<p class="text-purple-200 text-sm font-bold">עדיין לא הצטרפו שחקנים...</p>';
+                return;
+            }
+            entries.forEach(p => {
+                const chip = document.createElement('div');
+                chip.className = 'px-4 py-2 rounded-2xl bg-white text-[#46178F] font-black text-base flex items-center gap-2 shadow-lg animate-pop';
+                chip.innerHTML = `<span class="text-xl">${p.avatar || '🚀'}</span><span>${p.name}</span>`;
+                list.appendChild(chip);
+            });
+        }
+
+        function addDemoPlayer() {
+            const demoNames = ['דניאל', 'נועה', 'איתי', 'מאיה', 'עומר', 'תמר', 'יונתן'];
+            const name = demoNames[Math.floor(Math.random() * demoNames.length)] + ' ' + Math.floor(Math.random() * 90 + 10);
+            const avatar = AVATARS[Math.floor(Math.random() * AVATARS.length)];
+            const id = 'demo_' + Date.now() + '_' + Math.floor(Math.random() * 999);
+            const pObj = { name, avatar, score: 0, streak: 0, lastAnswer: -1, lastPoints: 0, lastQIndex: -1 };
+            if (playersRef) {
+                playersRef.child(id).set(pObj).catch(() => {});
+            } else {
+                playersMap[id] = pObj;
+                renderLobbyPlayers();
+            }
+        }
+
+        function clearLobbyPlayers() {
+            if (playersRef) {
+                playersRef.remove().catch(() => {});
+            }
+            playersMap = {};
+            renderLobbyPlayers();
+        }
+
+        function startGameCountdown() {
+            if (!questions.length) {
+                showToast('אין שאלות במשחק', 'error');
+                return;
+            }
+            currentGameIdx = 0;
+            showAdminSubView('countdown');
+            let count = 3;
+            document.getElementById('countdown-number').textContent = count;
+            syncGameStateToFirebase({ phase: 'countdown', countdown: count, questions });
+            playTone(440, 0.14, 'triangle');
+
+            gameTimer = setInterval(() => {
+                count--;
+                if (count > 0) {
+                    document.getElementById('countdown-number').textContent = count;
+                    syncGameStateToFirebase({ phase: 'countdown', countdown: count });
+                    playTone(440 + (3 - count) * 80, 0.14, 'triangle');
+                } else {
+                    clearInterval(gameTimer);
+                    loadGameQuestion();
+                }
+            }, 950);
+        }
+
+        function loadGameQuestion() {
+            const q = normalizeQuestion(questions[currentGameIdx]);
+            timeLeft = q.time || 20;
+            questionStartTime = Date.now();
+
+            showAdminSubView('game');
+            document.getElementById('game-q-num').textContent = currentGameIdx + 1;
+            document.getElementById('game-q-total').textContent = questions.length;
+            document.getElementById('game-question-text').textContent = q.text;
+            document.getElementById('game-timer').textContent = timeLeft;
+
+            const imgEl = document.getElementById('game-question-image');
+            if (q.image) {
+                imgEl.src = q.image;
+                imgEl.classList.remove('hidden');
+            } else {
+                imgEl.classList.add('hidden');
+            }
+
+            const grid = document.getElementById('game-options-grid');
+            grid.innerHTML = '';
+            if (q.type === 'type_answer') {
+                grid.innerHTML = '<div class="sm:col-span-2 bg-white/15 rounded-2xl p-5 text-center font-black text-xl">השחקנים מקלידים את התשובה בטלפון... ⌨️</div>';
+            } else {
+                q.options.forEach((opt, i) => {
+                    const st = OPTION_STYLES[i % OPTION_STYLES.length];
+                    const tile = document.createElement('div');
+                    tile.className = `${st.cls} text-white rounded-2xl p-4 font-black text-xl flex items-center gap-3 shadow-xl`;
+                    tile.innerHTML = `<span class="text-2xl">${st.icon}</span><span class="flex-1 text-right">${opt}</span>`;
+                    grid.appendChild(tile);
+                });
+            }
+
+            syncGameStateToFirebase({
+                phase: 'question',
+                currentQIndex: currentGameIdx,
+                questionStartTime,
+                questions
+            });
+            updateLiveAnswerCounter();
+
+            clearInterval(gameTimer);
+            gameTimer = setInterval(() => {
+                timeLeft--;
+                document.getElementById('game-timer').textContent = Math.max(0, timeLeft);
+                if (timeLeft <= 5 && timeLeft > 0) playTone(600, 0.06, 'sine');
+                if (timeLeft <= 0) {
+                    clearInterval(gameTimer);
+                    revealAnswer();
+                }
+            }, 1000);
+        }
+
+        function updateLiveAnswerCounter() {
+            const el = document.getElementById('game-answers-count');
+            if (!el) return;
+            const answered = Object.values(playersMap || {}).filter(p => p.lastQIndex === currentGameIdx).length;
+            el.textContent = answered;
+        }
+
+        function revealAnswer() {
+            clearInterval(gameTimer);
+            const q = normalizeQuestion(questions[currentGameIdx]);
+            syncGameStateToFirebase({ phase: 'reveal', currentQIndex: currentGameIdx });
+
+            const correctLabels = q.type === 'type_answer'
+                ? q.options.join(' / ')
+                : q.correct.map(i => q.options[i]).filter(Boolean).join(' • ');
+            document.getElementById('reveal-correct-text').textContent = `התשובה הנכונה: ${correctLabels}`;
+
+            const chart = document.getElementById('reveal-chart');
+            chart.innerHTML = '';
+            const countCols = q.type === 'type_answer' ? 1 : q.options.length;
+            chart.style.gridTemplateColumns = `repeat(${countCols}, minmax(0, 1fr))`;
+
+            if (q.type !== 'type_answer') {
+                const counts = new Array(q.options.length).fill(0);
+                Object.values(playersMap || {}).forEach(p => {
+                    if (p.lastQIndex === currentGameIdx && typeof p.lastAnswer === 'number' && p.lastAnswer >= 0 && p.lastAnswer < counts.length) {
+                        counts[p.lastAnswer]++;
+                    }
+                });
+                const maxC = Math.max(1, ...counts);
+                q.options.forEach((opt, i) => {
+                    const st = OPTION_STYLES[i % OPTION_STYLES.length];
+                    const pct = Math.round((counts[i] / maxC) * 100);
+                    const isRight = q.correct.includes(i);
+                    const col = document.createElement('div');
+                    col.className = 'flex flex-col items-center justify-end h-full gap-1';
+                    col.innerHTML = `
+                        <span class="font-black text-sm">${counts[i]} ${isRight ? '✓' : ''}</span>
+                        <div class="w-full rounded-t-xl transition-all" style="height:${Math.max(12, pct)}%; background:${st.bar}; opacity:${isRight ? '1' : '0.45'}"></div>
+                        <span class="text-xs font-bold truncate max-w-full">${st.icon}</span>
+                    `;
+                    chart.appendChild(col);
+                });
+            }
+
+            const nextBtn = document.getElementById('reveal-next-btn');
+            if (nextBtn) {
+                nextBtn.textContent = (currentGameIdx < questions.length - 1) ? 'טבלת מובילים 🏆' : 'לפודיום הסיום! 🏆';
+            }
+            showAdminSubView('reveal');
+        }
+
+        function handleAfterReveal() {
+            if (currentGameIdx < questions.length - 1) {
+                showLeaderboard();
+            } else {
+                showPodium();
             }
         }
 
