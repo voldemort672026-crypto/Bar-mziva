@@ -1,0 +1,1261 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>קהוט! בר מצווה</title>
+    <!-- פונטים בעברית קריאה ומודרנית -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Heebo:wght@400;500;700;800;900&family=Rubik:wght@600;700;800;900&display=swap" rel="stylesheet">
+    <!-- ספריות חיצוניות: Tailwind CSS, QRCode.js, PDF.js -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+
+    <style>
+        /* הגדרות בסיס וכיוון RTL מלא למניעת היפוך סימני פיסוק */
+        *, *::before, *::after {
+            box-sizing: border-box;
+        }
+        html, body {
+            margin: 0;
+            padding: 0;
+            width: 100%;
+            min-height: 100vh;
+            direction: rtl;
+            font-family: 'Heebo', 'Rubik', system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+            background: linear-gradient(135deg, #46178F 0%, #25076B 100%);
+            color: #ffffff;
+            overflow-x: hidden;
+            -webkit-tap-highlight-color: transparent;
+        }
+
+        /* כלל ברזל להפרדה מוחלטת בין מסכים וחלוניות */
+        .hidden {
+            display: none !important;
+        }
+
+        input, textarea, select, label, p, h1, h2, h3, h4, span, button {
+            direction: rtl;
+        }
+
+        /* רקע צורות גיאומטריות עדינות בסגנון Kahoot */
+        .bg-shapes {
+            position: fixed;
+            inset: 0;
+            pointer-events: none;
+            overflow: hidden;
+            z-index: 0;
+        }
+        .shape {
+            position: absolute;
+            background: rgba(255, 255, 255, 0.05);
+            border-radius: 24px;
+            animation: floatSlow 14s ease-in-out infinite;
+        }
+        .shape-1 { width: 220px; height: 220px; top: -40px; right: -40px; transform: rotate(22deg); }
+        .shape-2 { width: 180px; height: 180px; bottom: -50px; left: -30px; border-radius: 50%; animation-delay: -5s; }
+        .shape-3 { width: 120px; height: 120px; top: 45%; left: 10%; transform: rotate(45deg); animation-delay: -9s; }
+        .shape-4 { width: 90px; height: 90px; bottom: 20%; right: 15%; border-radius: 50%; animation-delay: -3s; }
+
+        @keyframes floatSlow {
+            0%, 100% { transform: translateY(0) rotate(18deg); }
+            50% { transform: translateY(-20px) rotate(28deg); }
+        }
+
+        /* אנימציות כניסה, דופק וספירה לאחור */
+        @keyframes popIn {
+            0% { opacity: 0; transform: scale(0.92) translateY(12px); }
+            100% { opacity: 1; transform: scale(1) translateY(0); }
+        }
+        .animate-pop {
+            animation: popIn 0.3s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+        }
+
+        @keyframes pulseGlow {
+            0%, 100% { transform: scale(1); }
+            50% { transform: scale(1.06); }
+        }
+        .animate-pulse-slow {
+            animation: pulseGlow 2.4s ease-in-out infinite;
+        }
+
+        /* כרטיסי תשובה תלת-ממדיים בצבעי Kahoot */
+        .tile-red {
+            background-color: #E21B3C;
+            border-bottom: 5px solid #9E1028;
+        }
+        .tile-red:hover:not(:disabled) { background-color: #EE2647; }
+        .tile-blue {
+            background-color: #1368CE;
+            border-bottom: 5px solid #0C478F;
+        }
+        .tile-blue:hover:not(:disabled) { background-color: #1D75E0; }
+        .tile-yellow {
+            background-color: #D89E00;
+            border-bottom: 5px solid #9C7200;
+        }
+        .tile-yellow:hover:not(:disabled) { background-color: #EBA900; }
+        .tile-green {
+            background-color: #26890C;
+            border-bottom: 5px solid #185B07;
+        }
+        .tile-green:hover:not(:disabled) { background-color: #2FA311; }
+
+        .btn-3d {
+            transition: transform 0.1s ease, filter 0.15s ease;
+        }
+        .btn-3d:active:not(:disabled) {
+            transform: translateY(3px);
+            border-bottom-width: 2px;
+        }
+
+        /* קאנבס קונפטי לפודיום */
+        #confetti-canvas {
+            position: fixed;
+            inset: 0;
+            width: 100%;
+            height: 100%;
+            pointer-events: none;
+            z-index: 60;
+        }
+
+        /* התאמת סקרולבר נקי בעורך */
+        ::-webkit-scrollbar { width: 8px; height: 8px; }
+        ::-webkit-scrollbar-track { background: rgba(255, 255, 255, 0.08); border-radius: 999px; }
+        ::-webkit-scrollbar-thumb { background: rgba(255, 255, 255, 0.25); border-radius: 999px; }
+    </style>
+</head>
+<body>
+    <!-- צורות רקע עדינות -->
+    <div class="bg-shapes">
+        <div class="shape shape-1"></div>
+        <div class="shape shape-2"></div>
+        <div class="shape shape-3"></div>
+        <div class="shape shape-4"></div>
+    </div>
+
+    <!-- קאנבס קונפטי -->
+    <canvas id="confetti-canvas" class="hidden"></canvas>
+
+    <!-- הודעות קופצות (Toast) -->
+    <div id="toast-container" class="fixed bottom-5 left-1/2 -translate-x-1/2 z-[100] flex flex-col gap-2 pointer-events-none w-[90%] max-w-sm"></div>
+
+    <!-- ============================================================
+         1. מסך הצטרפות שחקנים (ברירת מחדל - ללא קוד PIN!)
+         ============================================================ -->
+    <main id="player-join-view" class="relative z-10 min-h-screen w-full flex flex-col items-center justify-center p-4">
+        <!-- כפתור כניסת מנהל דיסקרטי בפינה -->
+        <button type="button" onclick="openAdminLoginModal()"
+            class="fixed top-4 left-4 z-30 px-4 py-2 rounded-xl bg-white/15 hover:bg-white/25 border border-white/25 backdrop-blur-md text-white text-sm font-bold flex items-center gap-2 shadow-lg transition">
+            <span>כניסת מנהל</span>
+            <span>🔒</span>
+        </button>
+
+        <div class="w-full max-w-md space-y-6 animate-pop text-center">
+            <!-- לוגו -->
+            <div class="space-y-2">
+                <div class="w-20 h-20 mx-auto rounded-3xl bg-white text-[#46178F] flex items-center justify-center font-black text-4xl shadow-2xl animate-pulse-slow">
+                    K!
+                </div>
+                <h1 class="text-4xl sm:text-5xl font-black tracking-tight drop-shadow-md">
+                    קהוט! בר מצווה
+                </h1>
+                <p class="text-purple-100 text-base sm:text-lg font-medium">
+                    בחרו כינוי ודמות והיכנסו מיד למשחק!
+                </p>
+            </div>
+
+            <!-- כרטיס הצטרפות -->
+            <div class="bg-white text-slate-900 rounded-3xl p-6 shadow-2xl space-y-5">
+                <div class="space-y-2 text-right">
+                    <label for="player-nickname-input" class="block text-sm font-extrabold text-slate-700 text-right">
+                        השם או הכינוי שלכם:
+                    </label>
+                    <input type="text" id="player-nickname-input" dir="rtl" maxlength="18"
+                        placeholder="לדוגמה: נועם המלך"
+                        onkeydown="if(event.key==='Enter') joinAsPlayer()"
+                        class="w-full text-center text-xl font-extrabold text-slate-900 bg-slate-50 border-2 border-slate-200 focus:border-[#46178F] rounded-2xl px-4 py-3.5 outline-none transition">
+                </div>
+
+                <div class="space-y-2 text-right">
+                    <span class="block text-sm font-extrabold text-slate-700 text-right">
+                        בחרו דמות למשחק:
+                    </span>
+                    <div id="avatar-grid" class="grid grid-cols-6 gap-2"></div>
+                </div>
+
+                <button type="button" onclick="joinAsPlayer()"
+                    class="btn-3d w-full py-4 rounded-2xl tile-green text-white font-black text-xl shadow-xl cursor-pointer">
+                    הצטרף למשחק! 🚀
+                </button>
+            </div>
+        </div>
+    </main>
+
+    <!-- ============================================================
+         2. מסך המתנה לשחקן (לאחר הצטרפות)
+         ============================================================ -->
+    <main id="player-waiting-view" class="hidden relative z-10 min-h-screen w-full flex flex-col items-center justify-center p-4">
+        <div class="w-full max-w-md bg-white text-slate-900 rounded-3xl p-8 shadow-2xl text-center space-y-5 animate-pop">
+            <div id="waiting-avatar" class="text-7xl animate-pulse-slow">🚀</div>
+            <h2 class="text-3xl font-black text-[#46178F]">נכנסתם!</h2>
+            <p class="text-lg font-bold text-slate-700">
+                שלום <span id="waiting-nickname" class="text-[#26890C]"></span>!
+            </p>
+            <div class="bg-purple-50 border border-purple-100 rounded-2xl p-4">
+                <p class="text-sm font-bold text-[#46178F]">
+                    מחכים שהמנהל יתחיל את המשחק...
+                </p>
+            </div>
+            <button type="button" onclick="leaveAsPlayer()"
+                class="text-sm font-bold text-slate-500 hover:text-rose-600 underline pt-2">
+                יציאה וחזרה לבחירת שם
+            </button>
+        </div>
+    </main>
+
+    <!-- ============================================================
+         3. חלונית כניסת מנהל (מוסתרת עד לחיצה על "כניסת מנהל")
+         ============================================================ -->
+    <div id="admin-login-modal" class="hidden fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
+        <div class="bg-white text-slate-900 rounded-3xl w-full max-w-sm p-6 shadow-2xl space-y-4 text-center animate-pop">
+            <div class="w-16 h-16 mx-auto rounded-2xl bg-purple-100 text-[#46178F] flex items-center justify-center text-3xl shadow-inner">
+                🔒
+            </div>
+            <h2 class="text-2xl font-black text-[#46178F]">כניסת מנהל</h2>
+            <p class="text-sm font-medium text-slate-600">
+                הזינו את קוד המנהל כדי לערוך שאלות, לייבא PDF ולנהל את המשחק:
+            </p>
+            <input type="password" id="admin-pin-input" inputmode="numeric" maxlength="10"
+                placeholder="הזן קוד מנהל..."
+                onkeydown="if(event.key==='Enter') verifyAdminPin()"
+                class="w-full text-center text-2xl font-black tracking-widest bg-slate-100 border-2 border-slate-300 focus:border-[#46178F] rounded-2xl px-4 py-3 outline-none transition">
+            <p id="admin-login-error" class="hidden text-sm font-extrabold text-rose-600">
+                קוד שגוי! נסו שוב.
+            </p>
+            <div class="flex gap-3 pt-2">
+                <button type="button" onclick="closeAdminLoginModal()"
+                    class="flex-1 py-3 rounded-xl bg-slate-200 hover:bg-slate-300 text-slate-800 font-bold text-sm transition">
+                    ביטול
+                </button>
+                <button type="button" onclick="verifyAdminPin()"
+                    class="flex-1 py-3 rounded-xl bg-[#46178F] hover:bg-[#5B21B6] text-white font-black text-sm shadow-lg transition">
+                    כניסה
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ============================================================
+         4. מודאל חיבור Firebase (מוסתר עד ללחיצה)
+         ============================================================ -->
+    <div id="firebase-modal" class="hidden fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
+        <div class="bg-white text-slate-900 rounded-3xl w-full max-w-lg p-6 shadow-2xl space-y-4 animate-pop">
+            <div class="flex items-center justify-between">
+                <h3 class="text-xl font-black text-[#46178F]">🔥 חיבור Firebase Realtime Database</h3>
+                <button type="button" onclick="closeFirebaseModal()" class="text-slate-400 hover:text-slate-700 font-black text-xl">✕</button>
+            </div>
+            <p class="text-sm text-slate-600 text-right">
+                הדביקו כאן את הגדרות ה-<strong>firebaseConfig</strong> (פורמט JSON) כדי לחבר את המשחק ל-Firebase לייב בין כל המכשירים:
+            </p>
+            <textarea id="firebase-config-input" dir="ltr" rows="6"
+                placeholder='{"apiKey":"...","authDomain":"...","databaseURL":"...","projectId":"..."}'
+                class="w-full font-mono text-xs bg-slate-100 border-2 border-slate-200 focus:border-[#46178F] rounded-2xl p-3 outline-none text-left"></textarea>
+            <div class="flex gap-2 justify-end">
+                <button type="button" onclick="closeFirebaseModal()"
+                    class="px-4 py-2.5 rounded-xl bg-slate-200 hover:bg-slate-300 font-bold text-sm">
+                    סגור
+                </button>
+                <button type="button" onclick="saveFirebaseConfig()"
+                    class="px-5 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-slate-950 font-black text-sm">
+                    שמור הגדרות
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ============================================================
+         5. מסך ניהול מלא (מוסתר עד הזנת קוד 2222)
+         ============================================================ -->
+    <div id="admin-view" class="hidden relative z-10 min-h-screen flex flex-col">
+        <!-- סרגל עליון למנהל -->
+        <header class="sticky top-0 z-40 w-full bg-[#25076B]/95 backdrop-blur-md border-b border-white/15 px-4 py-3 shadow-lg">
+            <div class="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-3">
+                <div class="flex items-center gap-3">
+                    <div class="w-10 h-10 rounded-xl bg-white text-[#46178F] flex items-center justify-center font-black text-xl shadow">
+                        K!
+                    </div>
+                    <div class="text-right">
+                        <h1 class="font-black text-base sm:text-lg leading-tight">קהוט! בר מצווה</h1>
+                        <span class="text-xs text-purple-200 font-medium">לוח ניהול • עורך שאלות חופשי</span>
+                    </div>
+                </div>
+
+                <div class="flex flex-wrap items-center gap-2">
+                    <button type="button" onclick="showAdminSubView('editor')" id="tab-editor"
+                        class="px-3 py-2 rounded-xl bg-white/20 hover:bg-white/30 font-bold text-xs sm:text-sm transition">
+                        עורך שאלות (<span id="total-questions-badge">8</span>)
+                    </button>
+
+                    <label class="cursor-pointer px-3 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 font-bold text-xs sm:text-sm transition flex items-center gap-1">
+                        <span>📄</span>
+                        <span>ייבוא PDF</span>
+                        <input type="file" id="pdf-file-input" accept="application/pdf" class="hidden" onchange="handlePdfImport(event)">
+                    </label>
+
+                    <button type="button" onclick="openFirebaseModal()"
+                        class="px-3 py-2 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 font-bold text-xs sm:text-sm transition">
+                        🔥 חיבור Firebase
+                    </button>
+
+                    <button type="button" onclick="toggleSound()" id="sound-toggle-btn"
+                        class="px-3 py-2 rounded-xl bg-white/15 hover:bg-white/25 font-bold text-xs sm:text-sm transition" title="צלילים">
+                        🔊
+                    </button>
+
+                    <button type="button" onclick="openLobby()"
+                        class="btn-3d px-4 py-2 rounded-xl tile-green text-white font-black text-xs sm:text-sm">
+                        פתח לובי ▶
+                    </button>
+
+                    <button type="button" onclick="logoutAdmin()"
+                        class="px-3 py-2 rounded-xl bg-white/10 hover:bg-rose-600/80 font-bold text-xs sm:text-sm transition">
+                        יציאה 🚪
+                    </button>
+                </div>
+            </div>
+        </header>
+
+        <!-- ===== תת-מסך: עורך שאלות (Kahoot Creator Style) ===== -->
+        <section id="admin-editor-panel" class="flex-1 max-w-7xl w-full mx-auto p-4 grid grid-cols-1 lg:grid-cols-12 gap-4">
+            <!-- רשימת שקופיות בצד -->
+            <aside class="lg:col-span-3 bg-white/10 backdrop-blur-md rounded-2xl p-3 flex flex-col gap-3 max-h-[75vh] overflow-y-auto">
+                <div class="flex items-center justify-between px-1">
+                    <h2 class="font-black text-sm">רשימת שאלות</h2>
+                    <button type="button" onclick="addQuestion()"
+                        class="px-3 py-1.5 rounded-xl bg-[#26890C] hover:bg-[#2FA311] text-white font-bold text-xs shadow">
+                        + הוסף שאלה
+                    </button>
+                </div>
+                <div id="questions-sidebar-list" class="flex flex-col gap-2"></div>
+            </aside>
+
+            <!-- כרטיס עריכה מרכזי -->
+            <div class="lg:col-span-9 bg-white text-slate-900 rounded-3xl p-5 sm:p-6 shadow-2xl space-y-5 flex flex-col">
+                <!-- שורת פעולות על השאלה -->
+                <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 pb-3">
+                    <span class="font-black text-lg text-[#46178F]" id="editor-question-title">עריכת שאלה 1</span>
+                    <div class="flex flex-wrap items-center gap-2">
+                        <label class="text-xs font-bold text-slate-600 flex items-center gap-1.5">
+                            זמן מענה:
+                            <select id="q-time-select" onchange="updateActiveQuestionField('time', Number(this.value))"
+                                class="bg-slate-100 border border-slate-300 rounded-lg px-2 py-1 font-bold text-slate-800">
+                                <option value="5">5 שניות</option>
+                                <option value="10">10 שניות</option>
+                                <option value="20" selected>20 שניות</option>
+                                <option value="30">30 שניות</option>
+                                <option value="60">60 שניות</option>
+                            </select>
+                        </label>
+                        <button type="button" onclick="duplicateActiveQuestion()"
+                            class="px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs">
+                            שכפל
+                        </button>
+                        <button type="button" onclick="moveQuestion(-1)"
+                            class="px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs" title="הזז למעלה">
+                            ▲
+                        </button>
+                        <button type="button" onclick="moveQuestion(1)"
+                            class="px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs" title="הזז למטה">
+                            ▼
+                        </button>
+                        <button type="button" onclick="deleteActiveQuestion()"
+                            class="px-3 py-1.5 rounded-lg bg-rose-100 hover:bg-rose-200 text-rose-700 font-bold text-xs">
+                            מחק
+                        </button>
+                    </div>
+                </div>
+
+                <!-- טקסט השאלה -->
+                <input type="text" id="q-text-input" dir="rtl"
+                    placeholder="הקלידו כאן את השאלה..."
+                    oninput="updateActiveQuestionField('text', this.value)"
+                    class="w-full text-center text-xl sm:text-2xl font-black text-slate-900 bg-slate-50 border-2 border-slate-200 focus:border-[#46178F] rounded-2xl px-4 py-4 outline-none transition">
+
+                <!-- העלאת תמונה לשאלה -->
+                <div class="bg-slate-50 border-2 border-dashed border-slate-300 rounded-2xl p-4 flex flex-col items-center justify-center gap-3 min-h-[160px]">
+                    <img id="q-image-preview" src="" alt="תצוגה מקדימה" class="hidden max-h-48 rounded-xl object-contain shadow-md">
+                    <div class="flex flex-wrap items-center gap-2 justify-center">
+                        <label class="cursor-pointer px-4 py-2 rounded-xl bg-[#46178F] hover:bg-[#5B21B6] text-white font-bold text-sm shadow transition">
+                            <span>🖼️ העלה תמונה מהמכשיר</span>
+                            <input type="file" accept="image/*" class="hidden" onchange="handleImageUpload(event)">
+                        </label>
+                        <button type="button" id="remove-image-btn" onclick="removeActiveImage()"
+                            class="hidden px-4 py-2 rounded-xl bg-rose-100 hover:bg-rose-200 text-rose-700 font-bold text-sm">
+                            הסר תמונה
+                        </button>
+                    </div>
+                </div>
+
+                <!-- 4 אפשרויות תשובה צבעוניות -->
+                <div class="space-y-2">
+                    <p class="text-xs font-bold text-slate-500 text-right">
+                        מלאו את התשובות וסמנו ב-✓ את התשובה הנכונה (אפשר גם יותר מאחת):
+                    </p>
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3" id="editor-options-grid">
+                        <!-- נוצר דינמית -->
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- ===== תת-מסך: לובי (קוד QR ללא PIN + שחקנים) ===== -->
+        <section id="admin-lobby-panel" class="hidden flex-1 max-w-5xl w-full mx-auto p-4 space-y-5 animate-pop">
+            <div class="bg-white text-slate-900 rounded-3xl p-6 shadow-2xl grid grid-cols-1 md:grid-cols-3 gap-6 items-center">
+                <div class="md:col-span-2 text-center md:text-right space-y-2">
+                    <span class="inline-block px-3 py-1 rounded-full bg-emerald-100 text-emerald-800 font-extrabold text-sm">
+                        הצטרפות חופשית ללא קוד PIN!
+                    </span>
+                    <h2 class="text-3xl sm:text-4xl font-black text-[#46178F]">
+                        סרקו והצטרפו עכשיו!
+                    </h2>
+                    <p class="text-slate-600 font-medium text-base">
+                        סרקו את הברקוד עם מצלמת הטלפון, בחרו כינוי ודמות — ואתם בפנים מיד.
+                    </p>
+                </div>
+                <div class="flex flex-col items-center justify-center bg-slate-50 p-4 rounded-2xl border-2 border-slate-200">
+                    <div id="lobby-qrcode" class="p-2 bg-white rounded-xl shadow-sm"></div>
+                    <span class="text-xs font-bold text-slate-600 mt-2">קישור ישיר למשחק</span>
+                </div>
+            </div>
+
+            <div class="bg-white/10 backdrop-blur-md rounded-2xl p-4 flex flex-wrap items-center justify-between gap-3">
+                <div class="flex flex-wrap items-center gap-2">
+                    <span class="px-4 py-2 rounded-xl bg-white/20 font-black text-base">
+                        👥 <span id="lobby-player-count">0</span> שחקנים
+                    </span>
+                    <button type="button" onclick="addDemoPlayer()"
+                        class="px-4 py-2 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 font-bold text-sm">
+                        🤖 הוסף שחקן דמו
+                    </button>
+                    <button type="button" onclick="clearLobbyPlayers()"
+                        class="px-3 py-2 rounded-xl bg-white/10 hover:bg-white/20 font-bold text-sm">
+                        נקה רשימה
+                    </button>
+                </div>
+                <div class="flex items-center gap-2">
+                    <button type="button" onclick="showAdminSubView('editor')"
+                        class="px-4 py-2.5 rounded-xl bg-white/15 hover:bg-white/25 font-bold text-sm">
+                        חזרה לעורך
+                    </button>
+                    <button type="button" onclick="startGameCountdown()"
+                        class="btn-3d px-7 py-2.5 rounded-xl tile-green text-white font-black text-base shadow-xl">
+                        התחל משחק! 🚀
+                    </button>
+                </div>
+            </div>
+
+            <div class="bg-white/10 backdrop-blur-md rounded-3xl p-6 min-h-[180px]">
+                <h3 class="text-center font-bold text-purple-100 mb-4">שחקנים שמחכים להתחיל:</h3>
+                <div id="lobby-players-list" class="flex flex-wrap justify-center gap-3"></div>
+            </div>
+        </section>
+
+        <!-- ===== תת-מסך: ספירה לאחור 3-2-1 ===== -->
+        <section id="admin-countdown-panel" class="hidden flex-1 flex flex-col items-center justify-center p-6 text-center">
+            <p class="text-2xl font-bold text-purple-200 mb-4">מתחילים בעוד...</p>
+            <div id="countdown-number" class="w-40 h-40 rounded-full bg-white text-[#46178F] flex items-center justify-center font-black text-8xl shadow-2xl animate-pop">
+                3
+            </div>
+        </section>
+
+        <!-- ===== תת-מסך: שאלה חיה ===== -->
+        <section id="admin-game-panel" class="hidden flex-1 max-w-5xl w-full mx-auto p-4 flex flex-col justify-between gap-4">
+            <div class="flex items-center justify-between gap-3">
+                <span class="px-4 py-1.5 rounded-full bg-white/20 font-black text-sm">
+                    שאלה <span id="game-q-num">1</span> מתוך <span id="game-q-total">8</span>
+                </span>
+                <div id="game-timer" class="w-16 h-16 rounded-full bg-white text-[#46178F] flex items-center justify-center font-black text-2xl shadow-xl border-4 border-purple-300">
+                    20
+                </div>
+                <button type="button" onclick="revealAnswer()"
+                    class="px-4 py-2 rounded-xl bg-white/20 hover:bg-white/30 font-bold text-sm">
+                    הצג תוצאות ⏭
+                </button>
+            </div>
+
+            <div class="bg-white text-slate-900 rounded-3xl p-6 shadow-2xl text-center space-y-4">
+                <h2 id="game-question-text" class="text-2xl sm:text-4xl font-black leading-snug"></h2>
+                <img id="game-question-image" src="" alt="" class="hidden max-h-60 mx-auto rounded-2xl object-contain shadow-md">
+            </div>
+
+            <div id="game-options-grid" class="grid grid-cols-1 sm:grid-cols-2 gap-3 pb-4"></div>
+        </section>
+
+        <!-- ===== תת-מסך: חשיפת תשובות עם תרשים עמודות ===== -->
+        <section id="admin-reveal-panel" class="hidden flex-1 max-w-4xl w-full mx-auto p-4 space-y-5 animate-pop">
+            <div class="bg-white text-slate-900 rounded-3xl p-6 shadow-2xl text-center space-y-5">
+                <h2 class="text-2xl sm:text-3xl font-black text-[#46178F]">תוצאות השאלה</h2>
+                <p id="reveal-correct-text" class="text-lg font-extrabold text-emerald-700"></p>
+                <div id="reveal-chart" class="grid grid-cols-4 gap-3 items-end h-52 pt-4 px-2 border-b-2 border-slate-200"></div>
+                <div class="flex justify-center pt-2">
+                    <button type="button" onclick="showLeaderboard()"
+                        class="btn-3d px-8 py-3 rounded-2xl bg-[#46178F] hover:bg-[#5B21B6] text-white font-black text-lg shadow-xl">
+                        טבלת מובילים 🏆
+                    </button>
+                </div>
+            </div>
+        </section>
+
+        <!-- ===== תת-מסך: טבלת מובילים ===== -->
+        <section id="admin-leaderboard-panel" class="hidden flex-1 max-w-3xl w-full mx-auto p-4 space-y-5 animate-pop">
+            <div class="bg-white text-slate-900 rounded-3xl p-6 shadow-2xl space-y-4">
+                <h2 class="text-3xl font-black text-[#46178F] text-center">טבלת המובילים 🏆</h2>
+                <div id="leaderboard-list" class="space-y-2.5"></div>
+                <div class="flex justify-center pt-3">
+                    <button type="button" onclick="nextQuestionOrPodium()" id="next-q-btn"
+                        class="btn-3d px-8 py-3.5 rounded-2xl tile-green text-white font-black text-lg shadow-xl">
+                        לשאלה הבאה ▶
+                    </button>
+                </div>
+            </div>
+        </section>
+
+        <!-- ===== תת-מסך: פודיום סיום ===== -->
+        <section id="admin-podium-panel" class="hidden flex-1 max-w-4xl w-full mx-auto p-4 flex flex-col items-center justify-center text-center space-y-6 animate-pop">
+            <h2 class="text-4xl sm:text-5xl font-black drop-shadow-lg">הפודיום הגדול! 🎉</h2>
+            <div id="podium-stage" class="w-full max-w-2xl grid grid-cols-3 gap-3 items-end pt-8"></div>
+            <div class="flex flex-wrap justify-center gap-3 pt-4">
+                <button type="button" onclick="openLobby()"
+                    class="btn-3d px-8 py-3.5 rounded-2xl tile-green text-white font-black text-lg shadow-xl">
+                    שחקו שוב 🔄
+                </button>
+                <button type="button" onclick="showAdminSubView('editor')"
+                    class="px-8 py-3.5 rounded-2xl bg-white/20 hover:bg-white/30 font-black text-lg">
+                    חזרה לעורך השאלות
+                </button>
+            </div>
+        </section>
+    </div>
+
+    <script>
+        // הגדרת ספריית PDF.js
+        if (window.pdfjsLib) {
+            pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+        }
+
+        const ADMIN_CODE = '2222';
+        const STORAGE_KEY = 'kahoot_bar_mitzvah_questions_v2';
+        const AVATARS = ['🚀', '😎', '🔥', '🦁', '🎸', '🏀', '⚡', '🎧', '🏆', '🦄', '🎮', '🌟'];
+        const OPTION_STYLES = [
+            { cls: 'tile-red', icon: '▲', label: 'אדום', bar: '#E21B3C' },
+            { cls: 'tile-blue', icon: '◆', label: 'כחול', bar: '#1368CE' },
+            { cls: 'tile-yellow', icon: '●', label: 'צהוב', bar: '#D89E00' },
+            { cls: 'tile-green', icon: '■', label: 'ירוק', bar: '#26890C' }
+        ];
+
+        // 8 שאלות ברירת המחדל לבר המצווה
+        const DEFAULT_QUESTIONS = [
+            { id: 'q1', text: 'מה המאכל שהוא הכי אוהב?', time: 20, image: '', options: ['פיצה', 'המבורגר', 'סושי', 'פסטה'], correct: [0] },
+            { id: 'q2', text: 'איזה שיעור הוא הכי שונא בבית ספר?', time: 20, image: '', options: ['מתמטיקה', 'אנגלית', 'היסטוריה', 'ספרות'], correct: [0] },
+            { id: 'q3', text: 'מה הממתק או החטיף הראשון שהוא ייקח מהשולחן?', time: 20, image: '', options: ['במבה', 'ביסלי', 'שוקולד', 'דוריטוס'], correct: [0] },
+            { id: 'q4', text: 'איזה מקצוע בבית ספר הוא הכי אוהב?', time: 20, image: '', options: ['ספורט', 'מדעים', 'אמנות', 'מחשבים'], correct: [0] },
+            { id: 'q5', text: 'מה הצבע שהוא הכי אוהב?', time: 20, image: '', options: ['כחול', 'אדום', 'ירוק', 'שחור'], correct: [0] },
+            { id: 'q6', text: 'איזה משחק (מחשב, קונסולה או שולחן) הוא הכי אוהב לשחק?', time: 20, image: '', options: ['פיפ"א / FC', 'פורטנייט', 'מיינקראפט', 'מונופול'], correct: [0] },
+            { id: 'q7', text: 'מה הסדרה או הסרט שהוא יכול לראות שוב ושוב בלי להשתעמם?', time: 20, image: '', options: ['סדרת אנימציה', 'קומדיה', 'אקשן / מארוול', 'כדורגל / ספורט'], correct: [0] },
+            { id: 'q8', text: 'מה המשקה שהוא תמיד בוחר כששואלים אותו מה לשתות?', time: 20, image: '', options: ['קולה', 'ספרייט', 'מיץ ענבים', 'מים קרים'], correct: [0] }
+        ];
+
+        // מצב אפליקציה
+        let questions = loadQuestions();
+        let activeQuestionIdx = 0;
+        let selectedAvatar = AVATARS[0];
+        let players = [];
+        let currentGameIdx = 0;
+        let gameTimer = null;
+        let timeLeft = 20;
+        let answerCounts = [0, 0, 0, 0];
+        let soundEnabled = true;
+        let audioCtx = null;
+        let confettiRAF = null;
+
+        // סנכרון חי בין טאבים (BroadcastChannel)
+        const channel = ('BroadcastChannel' in window) ? new BroadcastChannel('kahoot_bm_live_v2') : null;
+        if (channel) {
+            channel.onmessage = (e) => {
+                if (e.data && e.data.type === 'PLAYER_JOINED') {
+                    if (!players.some(p => p.id === e.data.player.id)) {
+                        players.push(e.data.player);
+                        renderLobbyPlayers();
+                        playTone(620, 0.08, 'triangle');
+                    }
+                }
+            };
+        }
+
+        // טעינה ושמירה ב-localStorage
+        function loadQuestions() {
+            try {
+                const raw = localStorage.getItem(STORAGE_KEY);
+                if (raw) {
+                    const parsed = JSON.parse(raw);
+                    if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+                }
+            } catch (err) {}
+            return JSON.parse(JSON.stringify(DEFAULT_QUESTIONS));
+        }
+
+        function saveQuestions() {
+            try {
+                localStorage.setItem(STORAGE_KEY, JSON.stringify(questions));
+            } catch (err) {
+                showToast('שגיאה בשמירה (ייתכן שתמונה גדולה מדי)', 'error');
+            }
+        }
+
+        // צלילים מובנים (Web Audio API)
+        function playTone(freq, duration = 0.12, type = 'sine') {
+            if (!soundEnabled) return;
+            try {
+                if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+                const osc = audioCtx.createOscillator();
+                const gain = audioCtx.createGain();
+                osc.type = type;
+                osc.frequency.value = freq;
+                gain.gain.setValueAtTime(0.12, audioCtx.currentTime);
+                gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + duration);
+                osc.connect(gain);
+                gain.connect(audioCtx.destination);
+                osc.start();
+                osc.stop(audioCtx.currentTime + duration);
+            } catch (err) {}
+        }
+
+        function toggleSound() {
+            soundEnabled = !soundEnabled;
+            document.getElementById('sound-toggle-btn').textContent = soundEnabled ? '🔊' : '🔇';
+            showToast(soundEnabled ? 'צלילים הופעלו' : 'צלילים הושתקו');
+        }
+
+        // הודעת Toast קצרה
+        function showToast(msg, type = 'info') {
+            const container = document.getElementById('toast-container');
+            const el = document.createElement('div');
+            const color = type === 'error' ? 'bg-rose-600' : (type === 'success' ? 'bg-emerald-600' : 'bg-slate-900');
+            el.className = `${color} text-white px-4 py-2.5 rounded-xl font-bold text-sm text-center shadow-xl animate-pop`;
+            el.textContent = msg;
+            container.appendChild(el);
+            setTimeout(() => el.remove(), 2600);
+        }
+
+        // ==================== מסך הצטרפות שחקן ====================
+        function renderAvatarGrid() {
+            const grid = document.getElementById('avatar-grid');
+            grid.innerHTML = '';
+            AVATARS.forEach(emoji => {
+                const btn = document.createElement('button');
+                btn.type = 'button';
+                const active = emoji === selectedAvatar;
+                btn.className = `text-2xl p-2 rounded-xl border-2 transition cursor-pointer ${active ? 'border-[#46178F] bg-purple-100 scale-110 shadow' : 'border-slate-200 bg-slate-50 hover:border-purple-300'}`;
+                btn.textContent = emoji;
+                btn.onclick = () => {
+                    selectedAvatar = emoji;
+                    playTone(520, 0.06, 'sine');
+                    renderAvatarGrid();
+                };
+                grid.appendChild(btn);
+            });
+        }
+
+        function joinAsPlayer() {
+            const input = document.getElementById('player-nickname-input');
+            const name = input.value.trim();
+            if (!name) {
+                showToast('נא להקליד שם או כינוי', 'error');
+                input.focus();
+                return;
+            }
+            const player = {
+                id: 'p_' + Date.now() + '_' + Math.floor(Math.random() * 1000),
+                name,
+                avatar: selectedAvatar,
+                score: 0
+            };
+            players.push(player);
+            if (channel) channel.postMessage({ type: 'PLAYER_JOINED', player });
+            playTone(660, 0.14, 'triangle');
+
+            document.getElementById('waiting-avatar').textContent = selectedAvatar;
+            document.getElementById('waiting-nickname').textContent = name;
+            showMainView('player-waiting-view');
+        }
+
+        function leaveAsPlayer() {
+            showMainView('player-join-view');
+        }
+
+        // הפרדה מוחלטת בין המסכים הראשיים
+        function showMainView(viewId) {
+            ['player-join-view', 'player-waiting-view', 'admin-view'].forEach(id => {
+                document.getElementById(id).classList.add('hidden');
+            });
+            document.getElementById(viewId).classList.remove('hidden');
+        }
+
+        // ==================== כניסת מנהל (קוד 2222) ====================
+        function openAdminLoginModal() {
+            const modal = document.getElementById('admin-login-modal');
+            const input = document.getElementById('admin-pin-input');
+            const err = document.getElementById('admin-login-error');
+            err.classList.add('hidden');
+            input.value = '';
+            modal.classList.remove('hidden');
+            setTimeout(() => input.focus(), 80);
+        }
+
+        function closeAdminLoginModal() {
+            document.getElementById('admin-login-modal').classList.add('hidden');
+            document.getElementById('admin-login-error').classList.add('hidden');
+        }
+
+        function verifyAdminPin() {
+            const val = document.getElementById('admin-pin-input').value.trim();
+            const err = document.getElementById('admin-login-error');
+            if (val === ADMIN_CODE) {
+                err.classList.add('hidden');
+                closeAdminLoginModal();
+                showMainView('admin-view');
+                showAdminSubView('editor');
+                renderEditor();
+                playTone(740, 0.14, 'triangle');
+                showToast('ברוך הבא, מנהל! 👑', 'success');
+            } else {
+                err.classList.remove('hidden');
+                playTone(220, 0.2, 'sawtooth');
+            }
+        }
+
+        function logoutAdmin() {
+            clearInterval(gameTimer);
+            stopConfetti();
+            showMainView('player-join-view');
+            showToast('יצאת ממצב מנהל');
+        }
+
+        // ==================== מודאל Firebase ====================
+        function openFirebaseModal() {
+            document.getElementById('firebase-modal').classList.remove('hidden');
+        }
+        function closeFirebaseModal() {
+            document.getElementById('firebase-modal').classList.add('hidden');
+        }
+        function saveFirebaseConfig() {
+            const raw = document.getElementById('firebase-config-input').value.trim();
+            if (!raw) {
+                showToast('נא להדביק הגדרות JSON תקינות', 'error');
+                return;
+            }
+            try {
+                JSON.parse(raw);
+                localStorage.setItem('kahoot_bm_firebase_config', raw);
+                closeFirebaseModal();
+                showToast('הגדרות Firebase נשמרו בהצלחה!', 'success');
+            } catch (err) {
+                showToast('שגיאה: הטקסט אינו JSON תקין', 'error');
+            }
+        }
+
+        // ==================== תתי-מסכים במצב מנהל ====================
+        function showAdminSubView(subName) {
+            clearInterval(gameTimer);
+            stopConfetti();
+            ['editor', 'lobby', 'countdown', 'game', 'reveal', 'leaderboard', 'podium'].forEach(name => {
+                document.getElementById(`admin-${name}-panel`).classList.add('hidden');
+            });
+            document.getElementById(`admin-${subName}-panel`).classList.remove('hidden');
+        }
+
+        // ==================== עורך שאלות ====================
+        function renderEditor() {
+            document.getElementById('total-questions-badge').textContent = questions.length;
+            const list = document.getElementById('questions-sidebar-list');
+            list.innerHTML = '';
+
+            questions.forEach((q, idx) => {
+                const isActive = idx === activeQuestionIdx;
+                const item = document.createElement('button');
+                item.type = 'button';
+                item.className = `w-full text-right p-2.5 rounded-xl border-2 transition cursor-pointer ${isActive ? 'bg-white text-slate-900 border-amber-400 shadow-lg' : 'bg-white/10 text-white border-transparent hover:bg-white/20'}`;
+                item.innerHTML = `<div class="text-xs font-black ${isActive ? 'text-[#46178F]' : 'text-purple-200'}">שאלה ${idx + 1} • ${q.time} שנ'</div><div class="text-xs font-bold truncate mt-0.5">${q.text || 'שאלה ללא טקסט'}</div>`;
+                item.onclick = () => {
+                    activeQuestionIdx = idx;
+                    renderEditor();
+                };
+                list.appendChild(item);
+            });
+
+            const activeQ = questions[activeQuestionIdx];
+            if (!activeQ) return;
+
+            document.getElementById('editor-question-title').textContent = `עריכת שאלה ${activeQuestionIdx + 1}`;
+            document.getElementById('q-text-input').value = activeQ.text;
+            document.getElementById('q-time-select').value = activeQ.time;
+
+            const imgPreview = document.getElementById('q-image-preview');
+            const removeBtn = document.getElementById('remove-image-btn');
+            if (activeQ.image) {
+                imgPreview.src = activeQ.image;
+                imgPreview.classList.remove('hidden');
+                removeBtn.classList.remove('hidden');
+            } else {
+                imgPreview.src = '';
+                imgPreview.classList.add('hidden');
+                removeBtn.classList.add('hidden');
+            }
+
+            const optsGrid = document.getElementById('editor-options-grid');
+            optsGrid.innerHTML = '';
+            activeQ.options.forEach((optText, i) => {
+                const style = OPTION_STYLES[i];
+                const isCorrect = activeQ.correct.includes(i);
+                const wrapper = document.createElement('div');
+                wrapper.className = `${style.cls} rounded-2xl p-3 flex items-center gap-2.5 text-white shadow-md`;
+                wrapper.innerHTML = `
+                    <span class="text-xl font-black w-6 text-center">${style.icon}</span>
+                    <input type="text" dir="rtl" value="${optText.replace(/"/g, '&quot;')}"
+                        placeholder="תשובה ${i + 1} (${style.label})"
+                        oninput="updateOptionText(${i}, this.value)"
+                        class="flex-1 bg-white/95 text-slate-900 font-bold text-sm rounded-xl px-3 py-2 outline-none">
+                    <button type="button" onclick="toggleCorrectOption(${i})" title="סמן כתשובה נכונה"
+                        class="w-9 h-9 rounded-full border-2 border-white flex items-center justify-center font-black text-lg transition cursor-pointer ${isCorrect ? 'bg-white text-emerald-700' : 'bg-black/20 text-transparent hover:bg-black/30'}">
+                        ✓
+                    </button>
+                `;
+                optsGrid.appendChild(wrapper);
+            });
+        }
+
+        function updateActiveQuestionField(field, value) {
+            if (!questions[activeQuestionIdx]) return;
+            questions[activeQuestionIdx][field] = value;
+            saveQuestions();
+            if (field === 'text' || field === 'time') {
+                const listBtns = document.querySelectorAll('#questions-sidebar-list button');
+                if (listBtns[activeQuestionIdx]) {
+                    const q = questions[activeQuestionIdx];
+                    listBtns[activeQuestionIdx].innerHTML = `<div class="text-xs font-black text-[#46178F]">שאלה ${activeQuestionIdx + 1} • ${q.time} שנ'</div><div class="text-xs font-bold truncate mt-0.5">${q.text || 'שאלה ללא טקסט'}</div>`;
+                }
+            }
+        }
+
+        function updateOptionText(optIdx, value) {
+            questions[activeQuestionIdx].options[optIdx] = value;
+            saveQuestions();
+        }
+
+        function toggleCorrectOption(optIdx) {
+            const arr = questions[activeQuestionIdx].correct;
+            const pos = arr.indexOf(optIdx);
+            if (pos > -1) {
+                if (arr.length > 1) arr.splice(pos, 1);
+            } else {
+                arr.push(optIdx);
+            }
+            saveQuestions();
+            renderEditor();
+        }
+
+        function addQuestion() {
+            questions.push({
+                id: 'q_' + Date.now(),
+                text: 'שאלה חדשה...',
+                time: 20,
+                image: '',
+                options: ['אפשרות 1', 'אפשרות 2', 'אפשרות 3', 'אפשרות 4'],
+                correct: [0]
+            });
+            activeQuestionIdx = questions.length - 1;
+            saveQuestions();
+            renderEditor();
+            showToast('נוספה שאלה חדשה!', 'success');
+        }
+
+        function duplicateActiveQuestion() {
+            const copy = JSON.parse(JSON.stringify(questions[activeQuestionIdx]));
+            copy.id = 'q_' + Date.now();
+            questions.splice(activeQuestionIdx + 1, 0, copy);
+            activeQuestionIdx += 1;
+            saveQuestions();
+            renderEditor();
+            showToast('השאלה שוכפלה');
+        }
+
+        function moveQuestion(dir) {
+            const target = activeQuestionIdx + dir;
+            if (target < 0 || target >= questions.length) return;
+            const temp = questions[activeQuestionIdx];
+            questions[activeQuestionIdx] = questions[target];
+            questions[target] = temp;
+            activeQuestionIdx = target;
+            saveQuestions();
+            renderEditor();
+        }
+
+        function deleteActiveQuestion() {
+            if (questions.length <= 1) {
+                showToast('חייבת להישאר לפחות שאלה אחת', 'error');
+                return;
+            }
+            questions.splice(activeQuestionIdx, 1);
+            if (activeQuestionIdx >= questions.length) activeQuestionIdx = questions.length - 1;
+            saveQuestions();
+            renderEditor();
+            showToast('השאלה נמחקה');
+        }
+
+        function handleImageUpload(event) {
+            const file = event.target.files[0];
+            if (!file) return;
+            const reader = new FileReader();
+            reader.onload = (e) => {
+                questions[activeQuestionIdx].image = e.target.result;
+                saveQuestions();
+                renderEditor();
+                showToast('התמונה צורפה לשאלה!', 'success');
+            };
+            reader.readAsDataURL(file);
+        }
+
+        function removeActiveImage() {
+            questions[activeQuestionIdx].image = '';
+            saveQuestions();
+            renderEditor();
+        }
+
+        // ==================== ייבוא שאלות מ-PDF ====================
+        async function handlePdfImport(event) {
+            const file = event.target.files[0];
+            if (!file) return;
+            if (!window.pdfjsLib) {
+                showToast('ספריית PDF לא נטענה, בדקו חיבור לאינטרנט', 'error');
+                return;
+            }
+            showToast('קורא את קובץ ה-PDF...');
+            try {
+                const buffer = await file.arrayBuffer();
+                const pdf = await pdfjsLib.getDocument({ data: buffer }).promise;
+                let extractedLines = [];
+                for (let p = 1; p <= pdf.numPages; p++) {
+                    const page = await pdf.getPage(p);
+                    const content = await page.getTextContent();
+                    const text = content.items.map(it => it.str).join(' ');
+                    const parts = text.split(/(?<=[?？])|\n/).map(s => s.trim()).filter(s => s.length >= 6);
+                    extractedLines.push(...parts);
+                }
+                if (extractedLines.length === 0) {
+                    showToast('לא נמצאו שאלות ברורות בקובץ ה-PDF', 'error');
+                    return;
+                }
+                extractedLines.slice(0, 20).forEach((line, i) => {
+                    questions.push({
+                        id: 'pdf_' + Date.now() + '_' + i,
+                        text: line.slice(0, 120),
+                        time: 20,
+                        image: '',
+                        options: ['אפשרות 1', 'אפשרות 2', 'אפשרות 3', 'אפשרות 4'],
+                        correct: [0]
+                    });
+                });
+                saveQuestions();
+                renderEditor();
+                showToast(`יובאו ${Math.min(extractedLines.length, 20)} שאלות מה-PDF!`, 'success');
+            } catch (err) {
+                showToast('שגיאה בקריאת קובץ ה-PDF', 'error');
+            }
+            event.target.value = '';
+        }
+
+        // ==================== לובי ====================
+        function openLobby() {
+            const qrContainer = document.getElementById('lobby-qrcode');
+            qrContainer.innerHTML = '';
+            const joinUrl = window.location.href.split('?')[0];
+            if (window.QRCode) {
+                new QRCode(qrContainer, {
+                    text: joinUrl,
+                    width: 140,
+                    height: 140,
+                    colorDark: '#46178F',
+                    colorLight: '#ffffff'
+                });
+            }
+            renderLobbyPlayers();
+            showAdminSubView('lobby');
+        }
+
+        function renderLobbyPlayers() {
+            document.getElementById('lobby-player-count').textContent = players.length;
+            const list = document.getElementById('lobby-players-list');
+            list.innerHTML = '';
+            if (players.length === 0) {
+                list.innerHTML = '<p class="text-purple-200 font-medium text-sm">עדיין אין שחקנים — הוסיפו שחקן דמו או סרקו את ה-QR.</p>';
+                return;
+            }
+            players.forEach(p => {
+                const badge = document.createElement('div');
+                badge.className = 'bg-white text-slate-900 px-4 py-2 rounded-2xl font-black text-base shadow-lg flex items-center gap-2 animate-pop';
+                badge.innerHTML = `<span class="text-2xl">${p.avatar}</span><span>${p.name}</span>`;
+                list.appendChild(badge);
+            });
+        }
+
+        function addDemoPlayer() {
+            const demoNames = ['נועם', 'איתי', 'רוני', 'מאיה', 'תומר', 'נועה', 'אורי', 'שירה', 'עומר', 'תמר'];
+            const name = demoNames[Math.floor(Math.random() * demoNames.length)] + ' ' + Math.floor(Math.random() * 99);
+            const avatar = AVATARS[Math.floor(Math.random() * AVATARS.length)];
+            players.push({ id: 'demo_' + Date.now() + Math.random(), name, avatar, score: 0 });
+            playTone(580, 0.08, 'triangle');
+            renderLobbyPlayers();
+        }
+
+        function clearLobbyPlayers() {
+            players = [];
+            renderLobbyPlayers();
+        }
+
+        // ==================== מהלך המשחק ====================
+        function startGameCountdown() {
+            if (questions.length === 0) {
+                showToast('אין שאלות במשחק!', 'error');
+                return;
+            }
+            if (players.length === 0) {
+                addDemoPlayer();
+                addDemoPlayer();
+                addDemoPlayer();
+            }
+            players.forEach(p => p.score = 0);
+            currentGameIdx = 0;
+            showAdminSubView('countdown');
+            let count = 3;
+            const numEl = document.getElementById('countdown-number');
+            numEl.textContent = count;
+            playTone(500, 0.12, 'triangle');
+
+            const cdInterval = setInterval(() => {
+                count--;
+                if (count > 0) {
+                    numEl.textContent = count;
+                    playTone(500 + (3 - count) * 100, 0.12, 'triangle');
+                } else {
+                    clearInterval(cdInterval);
+                    playTone(880, 0.25, 'triangle');
+                    loadGameQuestion();
+                }
+            }, 900);
+        }
+
+        function loadGameQuestion() {
+            const q = questions[currentGameIdx];
+            timeLeft = q.time || 20;
+            answerCounts = [0, 0, 0, 0];
+
+            document.getElementById('game-q-num').textContent = currentGameIdx + 1;
+            document.getElementById('game-q-total').textContent = questions.length;
+            document.getElementById('game-question-text').textContent = q.text;
+            document.getElementById('game-timer').textContent = timeLeft;
+
+            const imgEl = document.getElementById('game-question-image');
+            if (q.image) {
+                imgEl.src = q.image;
+                imgEl.classList.remove('hidden');
+            } else {
+                imgEl.src = '';
+                imgEl.classList.add('hidden');
+            }
+
+            const grid = document.getElementById('game-options-grid');
+            grid.innerHTML = '';
+            q.options.forEach((opt, i) => {
+                const st = OPTION_STYLES[i];
+                const btn = document.createElement('button');
+                btn.type = 'button';
+                btn.className = `btn-3d ${st.cls} text-white rounded-2xl p-5 font-black text-xl flex items-center gap-3 shadow-xl cursor-pointer`;
+                btn.innerHTML = `<span class="text-2xl opacity-90">${st.icon}</span><span class="flex-1 text-right">${opt}</span>`;
+                btn.onclick = () => {
+                    answerCounts[i]++;
+                    if (q.correct.includes(i)) {
+                        playTone(760, 0.15, 'triangle');
+                    } else {
+                        playTone(240, 0.15, 'sawtooth');
+                    }
+                    revealAnswer();
+                };
+                grid.appendChild(btn);
+            });
+
+            showAdminSubView('game');
+            clearInterval(gameTimer);
+            gameTimer = setInterval(() => {
+                timeLeft--;
+                document.getElementById('game-timer').textContent = timeLeft;
+                if (timeLeft <= 5 && timeLeft > 0) playTone(600, 0.06, 'sine');
+                if (timeLeft <= 0) {
+                    clearInterval(gameTimer);
+                    revealAnswer();
+                }
+            }, 1000);
+        }
+
+        function revealAnswer() {
+            clearInterval(gameTimer);
+            const q = questions[currentGameIdx];
+
+            // סימולציה קצרה לתשובות שחקנים לניקוד חי
+            players.forEach(p => {
+                const choseCorrect = Math.random() < 0.65;
+                if (choseCorrect) {
+                    const correctIdx = q.correct[0] || 0;
+                    answerCounts[correctIdx]++;
+                    p.score += 500 + Math.floor(Math.random() * 450);
+                } else {
+                    const randIdx = Math.floor(Math.random() * 4);
+                    answerCounts[randIdx]++;
+                }
+            });
+
+            const correctLabels = q.correct.map(i => q.options[i]).join(', ');
+            document.getElementById('reveal-correct-text').textContent = `התשובה הנכונה: ${correctLabels}`;
+
+            const chart = document.getElementById('reveal-chart');
+            chart.innerHTML = '';
+            const maxVal = Math.max(1, ...answerCounts);
+
+            answerCounts.forEach((cnt, i) => {
+                const st = OPTION_STYLES[i];
+                const isRight = q.correct.includes(i);
+                const heightPct = Math.max(12, Math.round((cnt / maxVal) * 100));
+                const col = document.createElement('div');
+                col.className = 'flex flex-col items-center justify-end h-full gap-1';
+                col.innerHTML = `
+                    <span class="font-black text-slate-800 text-sm">${cnt} ${isRight ? '✓' : ''}</span>
+                    <div class="w-full rounded-t-xl transition-all duration-500 shadow" style="height:${heightPct}%; background:${st.bar}; opacity:${isRight ? 1 : 0.45};"></div>
+                    <span class="text-xs font-black text-slate-700">${st.icon}</span>
+                `;
+                chart.appendChild(col);
+            });
+
+            showAdminSubView('reveal');
+        }
+
+        function showLeaderboard() {
+            players.sort((a, b) => b.score - a.score);
+            const list = document.getElementById('leaderboard-list');
+            list.innerHTML = '';
+            players.slice(0, 6).forEach((p, idx) => {
+                const row = document.createElement('div');
+                row.className = `flex items-center justify-between px-4 py-3 rounded-2xl font-black ${idx === 0 ? 'bg-amber-100 text-amber-900 border-2 border-amber-400' : 'bg-slate-100 text-slate-800'}`;
+                row.innerHTML = `
+                    <div class="flex items-center gap-3">
+                        <span class="text-xl w-6 text-center">${idx + 1}</span>
+                        <span class="text-2xl">${p.avatar}</span>
+                        <span class="text-lg">${p.name}</span>
+                    </div>
+                    <span class="text-lg text-[#46178F]">${p.score} נק'</span>
+                `;
+                list.appendChild(row);
+            });
+
+            const btn = document.getElementById('next-q-btn');
+            btn.textContent = (currentGameIdx < questions.length - 1) ? 'לשאלה הבאה ▶' : 'לפודיום הסיום! 🏆';
+            showAdminSubView('leaderboard');
+        }
+
+        function nextQuestionOrPodium() {
+            if (currentGameIdx < questions.length - 1) {
+                currentGameIdx++;
+                loadGameQuestion();
+            } else {
+                showPodium();
+            }
+        }
+
+        function showPodium() {
+            players.sort((a, b) => b.score - a.score);
+            const stage = document.getElementById('podium-stage');
+            const p1 = players[0] || { name: '-', avatar: '🥇', score: 0 };
+            const p2 = players[1] || { name: '-', avatar: '🥈', score: 0 };
+            const p3 = players[2] || { name: '-', avatar: '🥉', score: 0 };
+
+            stage.innerHTML = `
+                <div class="bg-slate-200 text-slate-900 rounded-t-3xl p-4 flex flex-col items-center justify-end h-44 shadow-xl">
+                    <div class="text-4xl mb-1">${p2.avatar}</div>
+                    <div class="font-black text-base truncate max-w-full">${p2.name}</div>
+                    <div class="text-xs font-bold text-slate-600">${p2.score} נק'</div>
+                    <div class="mt-2 font-black text-3xl text-slate-500">2</div>
+                </div>
+                <div class="bg-amber-400 text-slate-900 rounded-t-3xl p-4 flex flex-col items-center justify-end h-60 shadow-2xl border-4 border-amber-200">
+                    <div class="text-5xl mb-1">${p1.avatar}</div>
+                    <div class="font-black text-lg truncate max-w-full">${p1.name}</div>
+                    <div class="text-sm font-extrabold text-amber-900">${p1.score} נק'</div>
+                    <div class="mt-2 font-black text-4xl text-white drop-shadow">1</div>
+                </div>
+                <div class="bg-orange-300 text-slate-900 rounded-t-3xl p-4 flex flex-col items-center justify-end h-36 shadow-xl">
+                    <div class="text-3xl mb-1">${p3.avatar}</div>
+                    <div class="font-black text-base truncate max-w-full">${p3.name}</div>
+                    <div class="text-xs font-bold text-orange-900">${p3.score} נק'</div>
+                    <div class="mt-2 font-black text-2xl text-orange-800">3</div>
+                </div>
+            `;
+            showAdminSubView('podium');
+            playTone(880, 0.3, 'triangle');
+            startConfetti();
+        }
+
+        // ==================== אנימציית קונפטי ====================
+        function startConfetti() {
+            const canvas = document.getElementById('confetti-canvas');
+            canvas.classList.remove('hidden');
+            const ctx = canvas.getContext('2d');
+            canvas.width = window.innerWidth;
+            canvas.height = window.innerHeight;
+            const colors = ['#E21B3C', '#1368CE', '#D89E00', '#26890C', '#FFFFFF', '#A855F7'];
+            const pieces = Array.from({ length: 120 }, () => ({
+                x: Math.random() * canvas.width,
+                y: Math.random() * -canvas.height,
+                r: 5 + Math.random() * 6,
+                c: colors[Math.floor(Math.random() * colors.length)],
+                vy: 2 + Math.random() * 4,
+                vx: (Math.random() - 0.5) * 2
+            }));
+
+            function draw() {
+                ctx.clearRect(0, 0, canvas.width, canvas.height);
+                pieces.forEach(p => {
+                    p.y += p.vy;
+                    p.x += p.vx;
+                    if (p.y > canvas.height) p.y = -10;
+                    ctx.fillStyle = p.c;
+                    ctx.fillRect(p.x, p.y, p.r, p.r * 1.4);
+                });
+                confettiRAF = requestAnimationFrame(draw);
+            }
+            draw();
+        }
+
+        function stopConfetti() {
+            if (confettiRAF) cancelAnimationFrame(confettiRAF);
+            confettiRAF = null;
+            document.getElementById('confetti-canvas').classList.add('hidden');
+        }
+
+        // אתחול בטעינת העמוד
+        window.onload = () => {
+            renderAvatarGrid();
+            showMainView('player-join-view');
+        };
+    </script>
+</body>
+</html>
